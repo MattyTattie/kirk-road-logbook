@@ -1816,3 +1816,23 @@ body.pdf-open main { padding-bottom: 40px; }
   main:has(> #review-total) > #review-roundup, main:has(> #review-total) > #review-facts { grid-column: 1 / -1; }
   main:has(> #review-total) > #running-cost, main:has(> #review-total) > #who-paid, main:has(> #review-total) > #review-categories, main:has(> #review-total) > #review-biggest { grid-column: auto; }
 }
+
+/* =================================================================
+   v16.2: "Paid by" split under a spending total (Home Spent card,
+   Logbook total line), and the bills-vs-usage-file check
+   ================================================================= */
+.paid-split { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 0; font-size: 12px; color: var(--text-2); position: relative; z-index: 1; }
+.paid-split .ps-label { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; margin-right: 2px; }
+.paid-split .ps-chip { display: inline-flex; align-items: baseline; gap: 4px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--text-2); text-decoration: none; font-variant-numeric: tabular-nums; min-height: 28px; box-sizing: border-box; align-items: center; }
+.paid-split a.ps-chip:active { transform: scale(0.97); }
+.paid-split a.ps-chip:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.paid-split .ps-chip strong { color: var(--text); font-weight: 650; }
+.paid-split .ps-unset { border-style: dashed; opacity: 0.85; }
+.paid-split .ps-note { flex-basis: 100%; opacity: 0.8; }
+#summary .paid-split { flex-basis: 100%; margin-top: 4px; }
+.bill-check { margin: 10px 0 0; }
+.bill-check ul { margin: 6px 0 0; padding-left: 18px; }
+.bill-check li { margin: 4px 0; }
+.bill-check li a { color: inherit; }
+.bill-check-ok { display: flex; align-items: center; gap: 6px; }
+.bill-check-ok .ico { color: var(--good, #15803d); flex: none; }

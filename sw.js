@@ -57,7 +57,7 @@
 // v15.24 = "Bills" shown as "Electricity" everywhere it named the section (Spent card chip, Electricity page boxes, year-on-year line, notes). Display text only.
 // v16.0 = the 19 Nov audit fixed: report counts current policies only, mortgage what-if from today's estimated balance + real lender name, one "soon" (30 days), newest-first years, tile wording, minus signs, plain-PDF bills, renewal price, running cost, remortgage checklist, reminder presets, optional Paid by.
 // v16.1 = Audit 2: Ask Hearth answers what's due/overdue/renewals/deal end/who paid and uses Year in review's totals; renewed policies never red; one bill-month rule everywhere; mortgage headline = today's estimate; Who paid bars + evens up + Paid by filter; report adds Paid by, kWh, p/kWh, running cost; remortgage ticks saved with the mortgage; lighter install (revalidate instead of re-download, big icons not precached, scanner on Wi-Fi or first use, woff2, smaller manuals).
-const CACHE_NAME = 'hearthbook-v16.1';
+const CACHE_NAME = 'hearthbook-v16.2';
 // Where a shared photo/PDF waits for the app to pick it up (share target).
 const SHARE_CACHE = 'hearthbook-share';
 
@@ -147,6 +147,7 @@ const APP_SHELL = [
   './js/formhelp.js',
   './js/duestate.js',
   './js/billmonth.js',
+  './js/paidby.js', './js/billcheck.js', // v16.2
   './fonts/inter-latin.woff2',
   './icons/icon.svg',
   './icons/icon-192.png',

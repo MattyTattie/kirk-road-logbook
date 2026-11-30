@@ -5,6 +5,8 @@
 // has a little native part that checks once a day (about 08:30) and posts
 // notifications 30 days and 7 days before, and on the day of, each
 // renewal / warranty expiry / job due date — even when Hearthbook is shut.
+// v16.2: the 16.2 app also posts a reminder's extra "N days before" alert
+// (item field e: N; bridge version 16 in ?hbv=).
 //
 // The native part can't read this page's database, so we hand it a short
 // list of upcoming dates ("bridge"): we open
@@ -61,6 +63,15 @@ export function active() {
   const s = seen();
   return Boolean(inApp() && isOn() && s && s.v >= 13 && s.h && s.perm);
 }
+// v16.2: the Android app 16.2 (bridge v16) also posts a reminder's extra
+// "N days before" alert in its morning check; older apps (v13) only 30/7/0.
+export const EARLY_BRIDGE = 16;
+export function nativeEarly() {
+  const s = seen();
+  return active() && Boolean(s && s.v >= EARLY_BRIDGE);
+}
+// The app's name on the phone: "Hearth" from the 16.2 app, "Hearthbook" before.
+export const appName = () => { const s = seen(); return s && s.v >= EARLY_BRIDGE ? 'Hearth' : 'Hearthbook (the app’s name on Android until you install the new app)'; };
 
 // Small, stable hash so we can tell when the list changed.
 function hash(str) {
@@ -77,7 +88,13 @@ export function payload(entries, now = new Date(), notified = {}) {
   // v14.7: a mortgage is named "Santander mortgage" (the app adds "deal ends in 30 days")
   const items = activeDue(entries)
     .filter((e) => WORD[e.type] && /^\d{4}-\d\d-\d\d/.test(e.dueDate || ''))
-    .map((e) => ({ i: String(e.id).slice(0, 80), t: String(e.type === 'mortgage' ? `${e.supplier || ''} mortgage`.trim() : e.title || 'Entry').slice(0, 60), d: e.dueDate.slice(0, 10), w: WORD[e.type] }))
+    .map((e) => {
+      const x = { i: String(e.id).slice(0, 80), t: String(e.type === 'mortgage' ? `${e.supplier || ''} mortgage`.trim() : e.title || 'Entry').slice(0, 60), d: e.dueDate.slice(0, 10), w: WORD[e.type] };
+      // v16.2: a reminder's extra "N days before" alert; the Android app 16.2+ posts it in its morning check
+      const n = earlyDays(e);
+      if (n) x.e = n;
+      return x;
+    })
     .filter((x) => { const n = dayNum(x.d) - today; return n >= 0 && n <= 400; })
     .sort((a, b) => a.d.localeCompare(b.d) || a.i.localeCompare(b.i))
     .slice(0, 80);
@@ -85,6 +102,12 @@ export function payload(entries, now = new Date(), notified = {}) {
   // Reminders this page already showed (same keys as the app uses), so they aren't repeated.
   const n = Object.keys(notified).filter((k) => items.some((x) => k.startsWith(x.i + '|' + x.d + '|'))).slice(0, 200);
   return { v: 1, h, items, n };
+}
+
+// v16.2: the extra early alert on a reminder (1–60 days; 30 and 7 are the normal ones).
+export function earlyDays(e) {
+  const n = Math.round(Number(e && e.type === 'job' && e.reminder && e.reminder.early) || 0);
+  return n > 0 && n <= 60 && n !== 30 && n !== 7 ? n : 0;
 }
 
 export function intentUrl(p) {
@@ -107,7 +130,7 @@ export function send(p) {
 export function statusText() {
   const s = seen(), sent = lastSent();
   if (!isOn()) return null;
-  if (s && s.v >= 13 && !s.perm) return 'Notifications are switched off for the app. Allow them in Android Settings → Apps → Hearthbook (the app’s name on Android for now) → Notifications.';
+  if (s && s.v >= 13 && !s.perm) return `Notifications are switched off for the app. Allow them in Android Settings → Apps → ${appName()} → Notifications.`;
   if (active() && sent && s.h === sent.h) return `✓ Phone reminders are on: the app checks every morning at about 08:30, even when Hearth is closed (${sent.count} date${sent.count === 1 ? '' : 's'}).`;
   if (sent) return `Dates handed to the app ${new Date(sent.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}. This shows ✓ next time you open Hearth.`;
   return 'Phone reminders will start after the next tap.';

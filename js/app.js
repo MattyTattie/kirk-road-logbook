@@ -65,6 +65,9 @@ import * as mortUI from './mortgageui.js';
 import * as rem from './reminderlogic.js';
 import * as gloss from './glossary.js';
 import { billsVsLastYear, comingUpState } from './outcomes.js';
+import * as pb from './paidby.js'; // v16.2: one Who paid split
+import { billMonthKey, shortMonthLabel } from './billmonth.js'; // v16.2
+import { checkBills, mismatchText, mismatchHint, TOLERANCE as BILL_TOL } from './billcheck.js'; // v16.2
 import { startTapSelect } from './tapselect.js';
 
 const app = document.getElementById('app');
@@ -437,7 +440,8 @@ async function renderHome() {
   // v14.8: "Include mortgage" adds the mortgage payments (made-up entries, never saved).
   const spendSrc = withMortgage(everything);
   const mortOn = spendSrc !== everything;
-  const thisYear = spendInYear(spendSrc, year);
+  const homeCover = coverMonths(spendSrc); // v16.2
+  const thisYear = spendInYear(spendSrc, year, { cover: homeCover });
   const lastYear = spendInYear(spendSrc, year - 1);
   const countThisYear = everything.filter((e) => (e.date || '').startsWith(String(year))).length;
 
@@ -461,6 +465,9 @@ async function renderHome() {
     // v14.6: say what the total counts (Year in review adds insurance; the charts use months used).
     infoNote(`Electricity bills by the month they cover, as charged · insurance not included${mortOn ? ' · incl. mortgage' : ''}`, { id: 'spend-basis', cls: 'hero-sub hero-basis', label: 'What this total counts' }),
     el('div', { class: 'hero-split' }, heroChips()),
+    // v16.2: who paid this year's spending (Paid by field), same entries as the total
+    paidSplitLine(spendSrc.filter((e) => isSpend(e) && !e.mortgagePaid && e.type !== 'mortgage' && Number(e.cost) && spendYear(e, homeCover) === year),
+      { id: 'home-paid-split', year, round: true, note: mortOn ? 'mortgage not included' : '' }),
     mortgageSwitch(everything, 'home')
   );
 
@@ -836,7 +843,7 @@ async function renderList(type, year = 0) {
   // v15.22: the same bill saved twice (two phones scanning the same email)
   if (type === 'meter' && !year) screen.push(duplicateBillsBanner(everything));
   // --- v15.0: monthly kWh from the EDF usage file, this year vs last ---
-  if (type === 'meter' && !year) screen.push(await usageCard());
+  if (type === 'meter' && !year) screen.push(await usageCard(everything)); // v16.2: + bills vs file check
   // --- v14.7: Mortgage overview above its statements ---
   // v15.8: the overpayment change is saved on the set-up entry (normal save + sync, Undo)
   if (type === 'mortgage' && !year) screen.push(mortUI.overview(everything, { saveSetup: async (entry, msg) => {
@@ -985,7 +992,9 @@ async function renderList(type, year = 0) {
         : `${shown.length} entr${shown.length === 1 ? 'y' : 'ies'}`),
       (() => { const tot = sumShown(counted.filter(isSpend), netList) + mortPaid; return tot ? el('span', { class: 'total' }, netList ? 'Total after credits ' : 'Total ', el('strong', { id: 'total' }, money(tot)),
         hasIns || mortPaid ? el('small', { id: 'total-basis' }, [mortPaid ? ' incl. mortgage' : '', hasIns ? ' excl. insurance' : ''].filter(Boolean).join(',')) : null) : null; })(), // v14.9: hidden when there's nothing to add up
-      type === 'all' && !q ? mortgageSwitch(everything, 'list') : null
+      type === 'all' && !q ? mortgageSwitch(everything, 'list') : null,
+      // v16.2: who paid the total above (not when already filtered to one payer)
+      !state.payer ? paidSplitLine(counted.filter((e) => isSpend(e) && !e.mortgagePaid), { id: 'list-paid-split', value: (e) => shownCost(e, netList), year: year || '', note: mortPaid ? 'mortgage not included' : '' }) : null
     );
 
     if (shown.length === 0) {
@@ -2806,6 +2815,15 @@ async function renderDetail(id) {
   const billIv = e.type === 'meter' ? usageIntervals(allEntries).find((iv) => iv.to.id === e.id) : null;
   const billMonth = e.type === 'meter' && Number(e.cost) > 0 ? coverMonths(allEntries).get(e.id) : null;
   const billPaid = e.type === 'meter' ? (creditsOf(e).length ? netCost(e) : Number(e.cost)) : 0;
+  // v16.2: the same bills-vs-usage-file check as the Electricity page, for this bill
+  let fileCheck = null;
+  if (billIv && Number(e.cost) > 0) {
+    const ue = await db.getEntry('usage-electricity-edf');
+    if (ue && ue.usage) {
+      const usage = await import('./usage.js');
+      fileCheck = billChecks(allEntries, usage.savedMonths(ue)).find((r) => r.id === e.id) || null;
+    }
+  }
   const rows = ins ? [
     ['Cover', insuranceKindText(e), 'umbrella'],
     ['Insurer', e.supplier, 'home'],
@@ -2828,6 +2846,9 @@ async function renderDetail(id) {
     ['Covers', billMonth ? monthName(billMonth) : null, 'calendar'],
     ['Reading', e.meterValue !== null && e.meterValue !== undefined ? `${fmtReading(e.meterValue)} ${e.meterUnit || ''}` : null, 'gauge'],
     ['Used', billIv ? `${fmtReading(billIv.used)} ${billIv.unit || 'kWh'} (${shortDay(billIv.from.date)} – ${shortDay(billIv.to.date)})` : null, 'bolt'],
+    ['Usage file', fileCheck ? el('span', { id: 'detail-file-check', class: fileCheck.flagged ? 'warn-text' : '' },
+      `about ${Math.round(fileCheck.fileKwh).toLocaleString('en-GB')} kWh for the same dates · `,
+      fileCheck.flagged ? `doesn’t match, check the readings` : 'matches') : null, 'chart'],
     ['Cost per kWh', billIv && billIv.used > 0 && billPaid > 0 && /kwh/i.test(billIv.unit || 'kWh') ? `${(billPaid / billIv.used * 100).toFixed(1)}p all-in${creditsOf(e).length ? ' (after credits)' : ''}` : null, 'receipt'],
     ['Unit rate', tariff && tariff.rates.length ? ((r) => `${r.v} per kWh${r.from ? ` (new rate from ${shortDay(r.from)})` : ''}`)(rateText(tariff.rates)) : null, 'bolt'],
     ['Standing charge', tariff && tariff.standing.length ? rateText(tariff.standing).v + ' a day' : null, 'clock'],
@@ -3982,30 +4003,38 @@ async function renderUpcoming(focus) {
   }
 }
 
+// v16.2: "Paid by Alex £799 · Joint £120 · not set £300" under a spending
+// total (Home "Spent in", the Logbook total). Names come from the entries'
+// own Paid by field; only shown once something has one. Tap a name to see
+// what they paid (Logbook for that year, Paid by filter on).
+function paidSplitLine(items, { id, value, year = '', round = false, note = '' } = {}) {
+  const sp = pb.split(items, value);
+  if (!sp.any) return null;
+  const amt = (v) => (round ? money(Math.round(v)).replace(/\.\d\d$/, '') : money(v));
+  const pick = (name) => (ev) => { ev.preventDefault(); ev.stopPropagation(); state.payer = name; state.room = ''; state.query = ''; location.hash = `#/list/all${year ? '/' + year : ''}`; };
+  return el('p', { class: 'paid-split', id, 'aria-label': 'Who paid' },
+    el('span', { class: 'ps-label' }, icon('user', 13), 'Paid by'),
+    sp.rows.map((r) => el('a', { class: 'ps-chip', href: `#/list/all${year ? '/' + year : ''}`, 'data-payer': r.name, onclick: pick(r.name), 'aria-label': `Paid by ${r.name}: ${money(r.total)}` }, el('span', { class: 'ps-name' }, r.name), ' ', el('strong', {}, amt(r.total)))),
+    sp.unset.count ? el('span', { class: 'ps-chip ps-unset', 'data-payer': 'Not set' }, 'not set ', el('strong', {}, amt(sp.unset.total))) : null,
+    note ? el('small', { class: 'ps-note' }, note) : null);
+}
+
 // v16.0: "Who paid": a split of the year's spending by the optional Paid by
 // field. Only shown once something has a Paid by. Insurance and the mortgage
 // aren't in it (they're running costs, not one-off payments).
 function whoPaidCard(entries, year) {
   const cover = coverMonths(entries);
   const items = entries.filter((e) => isSpend(e) && e.type !== 'mortgage' && !rem.isReminder(e) && Number(e.cost) && spendMonthKey(e, cover).startsWith(String(year)));
-  if (!items.some((e) => e.paidBy)) return null;
-  // v16.1: bars like "Where it went"; "Not set" comes last, quieter, with how to fill it in.
-  const by = new Map(), names = new Map();
-  let unset = 0, unsetCount = 0;
-  for (const e of items) {
-    const raw = String(e.paidBy || '').trim();
-    if (!raw) { unset = Math.round((unset + Number(e.cost)) * 100) / 100; unsetCount++; continue; }
-    const k = raw.toLowerCase();
-    if (!names.has(k)) names.set(k, raw);
-    by.set(k, Math.round(((by.get(k) || 0) + Number(e.cost)) * 100) / 100);
-  }
-  const rows = [...by.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => [names.get(k), v]);
+  // v16.2: the same split as Home and the Logbook total (paidby.js)
+  const sp = pb.split(items);
+  if (!sp.any) return null;
+  const rows = sp.rows.map((r) => [r.name, r.total]);
+  const unset = sp.unset.total, unsetCount = sp.unset.count;
   const max = Math.max(1, ...rows.map((r) => r[1]));
   const open = (name) => (ev) => { ev.preventDefault(); state.payer = name; state.room = ''; state.query = ''; location.hash = `#/list/all/${year}`; };
-  // "Evens up": with two people (a "Joint" share is left out), half the gap.
-  const people = rows.filter(([n]) => !/^(joint|both|shared|us)$/i.test(n));
-  const evens = people.length === 2 && Math.abs(people[0][1] - people[1][1]) >= 1
-    ? `To split it evenly, ${people[1][0]} would pay ${people[0][0]} ${money(Math.round((people[0][1] - people[1][1]) * 50) / 100)}.` : null;
+  const ev2 = pb.evensUp(sp.rows);
+  const evens = ev2 ? `To split it evenly, ${ev2.from} would pay ${ev2.to} ${money(ev2.amount)}.` : null;
+  const people = rows.filter(([n]) => !pb.isShared(n));
   return el('section', { class: 'card', id: 'who-paid' },
     el('h2', { class: 'card-title' }, 'Who paid'),
     el('div', { class: 'review-cats' }, rows.map(([k, v]) => el('a', { class: 'review-cat', href: `#/list/all/${year}`, 'data-payer': k, onclick: open(k) },
@@ -4421,7 +4450,9 @@ async function renderReminderForm(arg) {
     custom,
     field('Phone reminder', el('select', { name: 'early', id: 'early-select' },
       rem.EARLY.map((n) => el('option', { value: n ? String(n) : '', selected: (r.early || null) === n }, n ? `Also ${rem.earlyText(n)}` : '30 days, 7 days and on the day'))),
-      'The phone reminds you 30 days and 7 days before, and on the day. An extra early alert shows when you open Hearth.'),
+      native.nativeEarly() ? 'The phone reminds you 30 days and 7 days before, and on the day, plus the extra one if you pick it, every morning even when Hearth is closed.'
+        : native.active() ? 'The phone reminds you 30 days and 7 days before, and on the day. The extra one shows when you open Hearth (the updated Android app sends it in the morning too).'
+        : 'The phone reminds you 30 days and 7 days before, and on the day. An extra early alert shows when you open Hearth.'),
     field('Room (optional)', el('select', { name: 'room', id: 'reminder-room' }, el('option', { value: '' }, 'No room'), names.map((n) => el('option', { value: n, selected: Boolean(e.room) && rooms.sameRoom(n, e.room) }, n)))),
     field('Notes (optional)', el('textarea', { name: 'notes', rows: '3', placeholder: 'Who to call, what to check…' }, e.notes || '')),
     el('p', { class: 'error', id: 'reminder-error', role: 'alert', hidden: true }),
@@ -4575,7 +4606,32 @@ if ('serviceWorker' in navigator) {
 // it would change, and only saves when you tap Save.
 const kwh0 = (v) => Math.round(v).toLocaleString('en-GB');
 const pct = (f) => `${Math.abs(Math.round(f * 100))}%`;
-async function usageCard() {
+// v16.2: bills vs the usage file. Each bill's kWh (reading minus the one
+// before) against the file's kWh for the same dates (billcheck.js). Flags a
+// bill off by more than 15% and 25 kWh, in plain words with a link to it.
+function billChecks(everything, months) {
+  const cover = coverMonths(everything);
+  return checkBills(usageIntervals(everything), months, (b) => billMonthKey(b, cover));
+}
+function billCheckBox(everything, months, { id = 'bill-check' } = {}) {
+  const res = billChecks(everything, months);
+  if (!res.length) return null;
+  const bad = res.filter((r) => r.flagged);
+  const tolText = `within ${Math.round(BILL_TOL.pct * 100)}% or ${BILL_TOL.kwh} kWh`;
+  if (!bad.length) {
+    return el('div', { class: 'bill-check', id },
+      el('p', { class: 'small bill-check-ok', id: `${id}-ok` }, icon('check', 16),
+        `Your ${res.length === 1 ? 'bill matches' : `${res.length} bills match`} the usage file (${tolText}), ${shortMonthLabel(res[0].month)}${res.length > 1 ? ` – ${shortMonthLabel(res[res.length - 1].month)}` : ''}.`));
+  }
+  return el('div', { class: 'bill-check', id },
+    el('div', { class: 'result-box warn', id: `${id}-warn`, role: 'status' },
+      el('div', { class: 'rb-head' }, icon('alert', 18), el('span', {}, `${bad.length === 1 ? '1 bill doesn’t' : `${bad.length} bills don’t`} match the usage file`)),
+      el('ul', { id: `${id}-list`, class: 'small' }, bad.slice().reverse().map((r) => el('li', { 'data-bill': r.id, 'data-month': r.month },
+        el('a', { href: `#/view/${encodeURIComponent(r.id)}` }, mismatchText(r, shortMonthLabel(r.month)))))),
+      el('p', { class: 'rb-sub' }, `${mismatchHint}${res.length - bad.length ? ` The other ${res.length - bad.length} checked ${res.length - bad.length === 1 ? 'is' : 'are'} ${tolText}.` : ''}`)));
+}
+
+async function usageCard(everything = []) {
   const usage = await import('./usage.js'); // v16.1: loaded when needed
   const entry = await db.getEntry(usage.USAGE_ID);
   const months = usage.savedMonths(entry);
@@ -4634,8 +4690,9 @@ async function usageCard() {
           soFar ? el('p', { class: 'small muted' }, '* part of the month so far (not compared)') : null)));
   };
   draw();
+  const check = billCheckBox(everything, months);
   const last = entry.usage && Array.isArray(entry.usage.imports) && entry.usage.imports.length ? entry.usage.imports[entry.usage.imports.length - 1] : null;
-  return fill(card, head, body,
+  return fill(card, head, body, check,
     el('p', { class: 'small muted usage-foot', id: 'usage-foot' },
       last && last.at ? `Last imported ${new Date(last.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}. ` : '',
       'These are figures from the usage file; your bills above stay as they are. ',
@@ -4707,6 +4764,7 @@ async function renderUsageImport() {
         all.skippedEmpty.length ? el('li', { id: 'usage-skipped' }, `${all.skippedEmpty.length} month${all.skippedEmpty.length === 1 ? '' : 's'} with 0 kWh left out (${usage.monthLabel(all.skippedEmpty[0])}${all.skippedEmpty.length > 1 ? ` – ${usage.monthLabel(all.skippedEmpty[all.skippedEmpty.length - 1])}` : ''}), probably before your supply started.`) : null,
         alsoBills.length ? el('li', { id: 'usage-bills-note' }, `Your bills also cover ${alsoBills.length} of these months. They stay exactly as they are; the file’s figures are shown separately.`) : null,
         all.badRows ? el('li', {}, `${all.badRows} row${all.badRows === 1 ? '' : 's'} without a date or kWh skipped.`) : null),
+      billCheckBox(everything, plan.months || all.months, { id: 'usage-preview-check' }), // v16.2
       el('table', { class: 'mtable usage-table', id: 'usage-preview-table' },
         el('thead', {}, el('tr', {}, el('th', {}, 'Month'), el('th', {}, 'kWh'), el('th', {}, 'Cost'), el('th', {}, ''))),
         el('tbody', {}, [...keys].reverse().map((k) => {

@@ -109,9 +109,11 @@ export function check(getEntries, { force = false } = {}) {
   // check posts them (native.js), so don't show the same one twice.
   // v14.7: except the mortgage 6- and 3-month ones (the app only does 30/7/0 days).
   const onlyEarly = native.active() && !force;
+  // v16.2: the 16.2 Android app posts a reminder's extra "N days before" alert itself too.
+  const appEarly = onlyEarly && native.nativeEarly();
   checking = checking || (async () => {
     try {
-      const due = dueReminders(await getEntries(), new Date(), notifiedLog()).filter((r) => !onlyEarly || r.threshold === 'm6' || r.threshold === 'm3' || /^e\d/.test(String(r.threshold)));
+      const due = dueReminders(await getEntries(), new Date(), notifiedLog()).filter((r) => !onlyEarly || r.threshold === 'm6' || r.threshold === 'm3' || (!appEarly && /^e\d/.test(String(r.threshold))));
       if (!due.length) return [];
       const reg = await navigator.serviceWorker.ready;
       for (const r of due) {

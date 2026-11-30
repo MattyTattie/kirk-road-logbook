@@ -1134,3 +1134,12 @@ Lighter
 
 Unchanged: DB `kirk-road-logbook`, section ids, chartMode `bills`, `hearthbook-sync.json` v3, backup v1. New optional field `remortgageChecklist` only. sw cache `hearthbook-v16.1`, APP_VERSION 16.1.
 
+
+## v16.2 — who paid, bills vs the usage file, the extra phone reminder (built 30 Nov 2026, not published yet)
+
+- **Paid by under the totals.** `js/paidby.js` is the one "who paid" split (names come only from the Paid by field on your own entries; nothing is built in). Home's "Spent in" card and the Logbook total line now show "Paid by  Name £… · Name £… · not set £…" once anything has a Paid by; tap a name to see the Logbook for that year filtered to them. Year in review's "Who paid" uses the same split. Insurance and mortgage payments are never in it (as before); with "Include mortgage" on, the line says "mortgage not included". Hidden when the Logbook is already filtered to one payer.
+- **Bills vs the usage file.** `js/billcheck.js`: each bill's kWh (its reading minus the one before) is compared with the imported usage file's kWh for the same dates (each month's kWh shared evenly over its days). Only bills whose dates the file fully covers with whole months are checked. A bill is flagged when it's off by more than **both** 15% and 25 kWh. Shown on the Electricity page under "Electricity use by month" (a tick line when they all match, or an orange box naming each bill with both figures), on the usage import preview, and as a "Usage file" row on the bill's own page. Nothing is changed automatically.
+- **The extra "N days before" reminder on Android.** The page now sends a reminder's extra early alert (`e: N`, 1–60 days, not 30/7) to the Android app with the other dates. The Android app 16.2 (bridge version 16) posts it in its 08:30 morning check (key `id|date|eN`, the same key the page uses, so never twice). With the older app (bridge 13) the page still shows it when Hearth is opened, as before. Older apps ignore the extra field.
+- **Android app 16.2** (versionCode 16, versionName 16.2): named "Hearth" on the phone (was "Hearthbook"); same package `io.github.mattytattie.hearthbook` and same signing key, so it installs over the top and keeps its data; the "Add bill" shortcut opens the scanner directly.
+
+Unchanged: DB `kirk-road-logbook`, section ids, chartMode `bills`, `hearthbook-sync.json` v3, backup v1. No new saved fields. sw cache `hearthbook-v16.2`, APP_VERSION 16.2.
