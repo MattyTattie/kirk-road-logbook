@@ -2015,7 +2015,7 @@ function creditFields(list, scanned) {
   if (!list.length) addRow();
   return el('details', { class: 'tariff-fields credit-fields', id: 'credit-fields', open: list.length ? true : undefined },
     el('summary', {}, 'Credits on the bill (optional)'),
-    el('p', { class: 'hint' }, 'Sunday Saver, Weekend Saver or other credits printed on this bill. The bill amount stays as charged.'),
+    el('p', { class: 'hint' }, 'Sunday Saver, Weekend Saver, Free Electricity Hours or other credits printed on this bill. The bill amount stays as charged.'),
     rows,
     el('button', { type: 'button', class: 'btn small ghost', id: 'credit-add', onclick: () => addRow().querySelector('input').focus() }, '+ Add a credit'));
 }

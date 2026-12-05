@@ -807,14 +807,49 @@ const billMonth = (start, end) => shortMonthLabel(midMonthKey(start, end));
 // ---------- v14.5: EDF credits on a bill ----------
 // "15 Jul 2026   Sunday Saver   -£12.34" (charges page) and "Sunday Saver
 // 15 July 2026 £12.34" (summary, often with the next column's text after it)
-// are the same credit: one entry per amount + date. Only credits we know are
-// energy rewards; referral rewards, payments and refunds are left out.
+// are the same credit: one entry per amount + date. Referral rewards,
+// payments and refunds are left out.
+// v16.3: EDF now prints Flextras slots as "Free Electricity Hours". Named
+// kinds still match first; any other dated/£ line under a "Credits" heading
+// (Football Credit, and so on) is kept as type "other".
 const CREDIT_KINDS = [
   { re: /\bsunday\s*saver\b/i, type: 'sunday', note: 'Sunday Saver' },
   { re: /\bweekend\s*saver\b/i, type: 'weekend', note: 'Weekend Saver' },
   { re: /\bflextras?\b/i, type: 'weekend', note: 'Flextras' },
   { re: /\bchristmas[\s_]*(?:day)?[\s_]*credit\b|\bchristmas[\s_]+day\b/i, type: 'other', note: 'Christmas Day credit' },
+  { re: /\bfree\s+elec(?:tr(?:icity|ic)?)?\s+hours?\b/i, type: 'other', note: 'Free Electricity Hours' },
 ];
+// Subtotals, VAT, referrals, payments — never a credit row.
+const CREDIT_SKIP = /\b(?:subtotal|total of (?:other )?credits|vat\s*@|referr(?:ing|al)|refer a friend|payments?\b|refund|direct debit|could save|new balance|balance on your)\b/i;
+const CREDIT_SECTION_END = /^(?:payments?|your new balance|your charges|get in touch|about your tariff|page\s+\d|electricity charges|for comparison|you opt to pay|balance on your)\b/i;
+
+function creditKindType(kind, line) {
+  const type = kind.type === 'weekend' && kind.note === 'Flextras' && !/weekend/i.test(line) ? 'other' : kind.type;
+  const note = type === 'other' && kind.note === 'Flextras' ? 'Flextras credit' : kind.note;
+  return { type, note };
+}
+function addCredit(out, rec) {
+  if (!(rec.amount > 0) || rec.amount > 500) return;
+  const date = rec.date || '';
+  const same = out.find((c) => Math.abs(c.amount - rec.amount) < 0.005 && (!c.date || !date || c.date === date));
+  if (same) { if (!same.date && date) same.date = date; return; }
+  out.push({ type: rec.type, amount: rec.amount, date, note: rec.note });
+}
+function tidyCreditNote(line, defaultYear) {
+  let s = codesToSymbols(line);
+  const cuts = findDates(s, defaultYear).map((d) => [d.index, d.end]);
+  for (const a of findAmounts(s)) {
+    const rest = s.slice(a.index);
+    const m = rest.match(/^[-−–]?\s*[£€]\s*[-−–]?\s*\d[\d,.]*|^[-−–]?\s*\d[\d,]*\.\d{2}/);
+    if (m) cuts.push([a.index, a.index + m[0].length]);
+  }
+  for (const [i, j] of cuts.sort((a, b) => b[0] - a[0])) s = s.slice(0, i) + ' ' + s.slice(j);
+  s = s.replace(/\s+/g, ' ').trim().replace(/^[-–—,;:]+|[-–—,;:]+$/g, '').trim();
+  s = s.replace(/\b(?:you(?:'re| are| may|'ll)\b.*|on Engage\b.*|electricity meter type\b.*|Overall,.*|you could save\b.*|the cheapest\b.*)$/i, '').trim();
+  if (s.length > 60) s = s.slice(0, 60).trim();
+  return s;
+}
+
 export function parseCredits(allLines, defaultYear) {
   const out = [];
   for (const line of allLines) {
@@ -824,14 +859,26 @@ export function parseCredits(allLines, defaultYear) {
     const at = line.search(kind.re);
     const amounts = findAmounts(line.slice(at)).filter((x) => x.pound || x.value < 0);
     if (!amounts.length) continue;
-    const amount = Math.abs(amounts[0].value);
-    if (!(amount > 0) || amount > 500) continue;
+    const { type, note } = creditKindType(kind, line);
     const d = findDates(line, defaultYear)[0];
-    const date = d ? d.iso : '';
-    const same = out.find((c) => Math.abs(c.amount - amount) < 0.005 && (!c.date || !date || c.date === date));
-    if (same) { if (!same.date && date) same.date = date; continue; }
-    const type = kind.type === 'weekend' && kind.note === 'Flextras' && !/weekend/i.test(line) ? 'other' : kind.type;
-    out.push({ type, amount, date, note: type === 'other' && kind.note === 'Flextras' ? 'Flextras credit' : kind.note });
+    addCredit(out, { type, amount: Math.abs(amounts[0].value), date: d ? d.iso : '', note });
+  }
+  // Other named lines under a "Credits" heading (the heading itself may be
+  // glued to the right-hand "you could save £…" advert — skip that line).
+  let inCredits = false;
+  for (const line of allLines) {
+    if (/^credits\b/i.test(line.trim())) { inCredits = true; continue; }
+    if (inCredits && CREDIT_SECTION_END.test(line.trim())) { inCredits = false; continue; }
+    if (!inCredits || CREDIT_SKIP.test(line) || CREDIT_KINDS.some((k) => k.re.test(line))) continue;
+    const amounts = findAmounts(line).filter((x) => x.pound || x.value < 0);
+    if (!amounts.length) continue;
+    const d = findDates(line, defaultYear)[0];
+    // A generic Credits line needs a date, so a wrapped "you could save
+    // £70.70 on …" advert on the next line isn't treated as a credit.
+    if (!d) continue;
+    const note = tidyCreditNote(line, defaultYear);
+    if (!note || /^credits$/i.test(note) || CREDIT_SKIP.test(note) || /^(?:on|overall)\b/i.test(note)) continue;
+    addCredit(out, { type: 'other', amount: Math.abs(amounts[0].value), date: d.iso, note });
   }
   return out;
 }

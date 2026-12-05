@@ -1143,3 +1143,8 @@ Unchanged: DB `kirk-road-logbook`, section ids, chartMode `bills`, `hearthbook-s
 - **Android app 16.2** (versionCode 16, versionName 16.2; release app-v16, Hearth-v16.2.apk): named "Hearth" on the phone (was "Hearthbook"); same package `io.github.mattytattie.hearthbook` and same signing key, so it installs over the top and keeps its data; the "Add bill" shortcut opens the scanner directly.
 
 Unchanged: DB `kirk-road-logbook`, section ids, chartMode `bills`, `hearthbook-sync.json` v3, backup v1. No new saved fields. sw cache `hearthbook-v16.2`, APP_VERSION 16.2.
+
+## v16.3 — Free Electricity Hours on EDF bills (built 5 Dec 2026, not published yet)
+- The scanner now fills in “Free Electricity Hours” credits (EDF’s current name for Flextras slots), and other dated credit lines printed under a Credits heading. Sunday Saver, Weekend Saver, Flextras and Christmas Day credit still work. Referral rewards, payments and refunds are still left out. The bill amount stays as charged; “After bill credits” on the Electricity page shows what was paid after them.
+- sw cache `hearthbook-v16.3`, APP_VERSION 16.3. Unchanged: DB `kirk-road-logbook`, section ids, sync v3, backup v1. No new saved fields.
+
