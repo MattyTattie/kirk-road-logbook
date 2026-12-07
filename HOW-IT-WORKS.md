@@ -1144,7 +1144,7 @@ Unchanged: DB `kirk-road-logbook`, section ids, chartMode `bills`, `hearthbook-s
 
 Unchanged: DB `kirk-road-logbook`, section ids, chartMode `bills`, `hearthbook-sync.json` v3, backup v1. No new saved fields. sw cache `hearthbook-v16.2`, APP_VERSION 16.2.
 
-## v16.3 — Free Electricity Hours on EDF bills (built 5 Dec 2026, not published yet)
+## v16.3 — Free Electricity Hours on EDF bills (published 7 Dec 2026)
 - The scanner now fills in “Free Electricity Hours” credits (EDF’s current name for Flextras slots), and other dated credit lines printed under a Credits heading. Sunday Saver, Weekend Saver, Flextras and Christmas Day credit still work. Referral rewards, payments and refunds are still left out. The bill amount stays as charged; “After bill credits” on the Electricity page shows what was paid after them.
 - sw cache `hearthbook-v16.3`, APP_VERSION 16.3. Unchanged: DB `kirk-road-logbook`, section ids, sync v3, backup v1. No new saved fields.
 
