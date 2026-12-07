@@ -289,15 +289,20 @@ function tabs(current, year = 0) {
     )
   );
   let tries = 0;
+  const key = current + ':' + year;
   const place = () => {
-    if (!nav.isConnected) { if (tries++ < 30) requestAnimationFrame(place); return; }
+    if (!nav.isConnected || nav.clientWidth < 2) { if (tries++ < 30) requestAnimationFrame(place); return; }
     const chips = [...nav.querySelectorAll('.tab')];
     const on = nav.querySelector('.tab.active');
+    // v16.5: only snap when this section first opens. After that the row
+    // stays where you swipe it. (v16.4 also snapped on scrollend and on a
+    // sync redraw, which pinged the row back to the end.)
+    const opening = state.tabsSection !== key;
     // v16.4: if a neighbouring chip is half-cut off, hide it, so you
     // never get a cut-off label like "ceipts". The active chip stays in view.
     // Pick one scroll position where every neighbour is fully shown or fully
     // hidden (a leftover sliver used to peek into the gap).
-    if (on && chips.length) {
+    if (opening && on && chips.length) {
       const items = chips.map((t) => ({ left: t.offsetLeft, right: t.offsetLeft + t.offsetWidth }));
       const view = nav.clientWidth;
       const ai = Math.max(0, chips.indexOf(on));
@@ -314,11 +319,11 @@ function tabs(current, year = 0) {
           const nextOk = i1 === items.length - 1 || items[i1 + 1].left >= sl + view - 1;
           if (!prevOk || !nextOk) continue;
           const len = i1 - i0;
-          const closer = Math.abs(sl - (state.tabsLeft || 0)) < Math.abs(bestSl - (state.tabsLeft || 0));
-          if (len > bestLen || (len === bestLen && closer)) { bestLen = len; bestSl = sl; }
+          if (len > bestLen) { bestLen = len; bestSl = sl; }
         }
       }
       nav.scrollLeft = bestLen >= 0 ? bestSl : Math.min(Math.max(0, items[ai].left), maxSl);
+      state.tabsSection = key;
     } else {
       nav.scrollLeft = state.tabsLeft || 0;
     }
@@ -326,7 +331,6 @@ function tabs(current, year = 0) {
   };
   requestAnimationFrame(() => requestAnimationFrame(place));
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => requestAnimationFrame(place));
-  nav.addEventListener('scrollend', place);
   return nav;
 }
 

@@ -1156,3 +1156,6 @@ Unchanged: DB `kirk-road-logbook`, section ids, chartMode `bills`, `hearthbook-s
 - On the add screen, the Warranty and Electricity bill tiles sit clear of the bottom bar.
 - sw cache `hearthbook-v16.4`, APP_VERSION 16.4. Unchanged: DB `kirk-road-logbook`, section ids, sync v3, backup v1. No new saved fields.
 
+## v16.5 — section tabs stay where you swipe them
+- The section tab row still lines up the active chip (with whole labels, not a cut-off “ceipts”) when you open a section. After that it stays where you swipe it, and a sync redraw no longer jumps it back to the end.
+- sw cache `hearthbook-v16.5`, APP_VERSION 16.5. Unchanged: DB `kirk-road-logbook`, section ids, sync v3, backup v1. No new saved fields.
