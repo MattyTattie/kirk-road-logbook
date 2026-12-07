@@ -310,11 +310,11 @@ body.no-nav .bottom-nav { display: none; }
 .chart-caption { margin-bottom: 4px !important; }
 
 /* ---------- Section tabs (scroll sideways on small phones) ---------- */
-.tabs { display: flex; gap: 8px; overflow-x: auto; padding: 2px 16px 10px; margin: 0 -16px 6px; scrollbar-width: none; }
+.tabs { display: flex; gap: 6px; overflow-x: auto; padding: 2px 16px 10px; margin: 0 -16px 6px; scrollbar-width: none; scroll-padding-inline: 16px; }
 .tabs::-webkit-scrollbar { display: none; }
 .tab {
   flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px;
-  min-height: 44px; padding: 0 14px; border-radius: 999px;
+  min-height: 44px; padding: 0 8px; border-radius: 999px;
   background: var(--surface); color: var(--text); text-decoration: none; font-weight: 600; font-size: 14.5px;
   border: 1px solid var(--line); white-space: nowrap; box-shadow: var(--shadow);
   transition: background 0.2s, color 0.2s;
@@ -410,13 +410,15 @@ body.no-nav .bottom-nav { display: none; }
 
 /* ---------- Chooser ---------- */
 .chooser { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+/* v16.4: last add-by-hand tiles (Warranty, Electricity bill) were sitting under the bottom bar on a 390px phone */
+.chooser-screen { padding-bottom: 48px; }
 .choice {
   display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
-  min-height: 150px; padding: 16px; background: var(--surface); border-radius: var(--radius); border: 1px solid var(--line);
+  min-height: 136px; padding: 14px 16px; background: var(--surface); border-radius: var(--radius); border: 1px solid var(--line);
   color: var(--text); text-decoration: none; box-shadow: var(--shadow); transition: transform 0.15s var(--ease);
 }
 .choice .badge { margin-bottom: auto; }
-.choice-label { font-weight: 700; font-size: 17px; margin-top: 14px; }
+.choice-label { font-weight: 700; font-size: 17px; margin-top: 10px; }
 .choice-blurb { color: var(--text-2); font-size: 13px; }
 
 /* ---------- Form ---------- */
@@ -447,6 +449,10 @@ body.no-nav .bottom-nav { display: none; }
   position: sticky; bottom: 0; margin: 8px -16px 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
   background: color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
   border-top: 1px solid var(--line);
+}
+/* v16.4: room so an opened fold (Credits, tariff, More details) isn't hidden under Save */
+form details, form .credit-rows, form .credit-row {
+  scroll-margin-bottom: calc(88px + env(safe-area-inset-bottom));
 }
 .error { color: var(--bad); background: var(--bad-bg); padding: 12px 14px; border-radius: 12px; font-weight: 600; }
 

@@ -1148,3 +1148,11 @@ Unchanged: DB `kirk-road-logbook`, section ids, chartMode `bills`, `hearthbook-s
 - The scanner now fills in “Free Electricity Hours” credits (EDF’s current name for Flextras slots), and other dated credit lines printed under a Credits heading. Sunday Saver, Weekend Saver, Flextras and Christmas Day credit still work. Referral rewards, payments and refunds are still left out. The bill amount stays as charged; “After bill credits” on the Electricity page shows what was paid after them.
 - sw cache `hearthbook-v16.3`, APP_VERSION 16.3. Unchanged: DB `kirk-road-logbook`, section ids, sync v3, backup v1. No new saved fields.
 
+## v16.4 — after-credits switch, form folds, section tabs and the add screen
+- The “After bill credits” switch now shows whenever any bill has credits, even if there is only one bill (it used to hide unless a usage chart was on screen). Turning it on takes the Electricity total to the net figure.
+- Opening “Credits on the bill” scrolls the type and amount boxes above the Cancel/Save bar.
+- Tapping a glossary word in that hint no longer covers those boxes (the pop-up sits above them).
+- Section tabs on a narrow phone no longer show a cut-off label (for example “ceipts”). The row scrolls so you only see whole chips.
+- On the add screen, the Warranty and Electricity bill tiles sit clear of the bottom bar.
+- sw cache `hearthbook-v16.4`, APP_VERSION 16.4. Unchanged: DB `kirk-road-logbook`, section ids, sync v3, backup v1. No new saved fields.
+

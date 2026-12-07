@@ -91,6 +91,24 @@ applyTheme();
 // v15.2: tap-to-explain words and tap lists, on every screen.
 gloss.startTerms(app);
 startTapSelect(document.body);
+// v16.4: opening a form fold (Credits, tariff, More details) used to leave
+// the new boxes under the sticky Cancel/Save bar. Scroll them into view.
+function revealFormFold(d) {
+  requestAnimationFrame(() => {
+    const sticky = d.closest('form') && d.closest('form').querySelector('.sticky-actions');
+    const focus = d.querySelector('.credit-rows, input, select, textarea') || d;
+    if (!sticky) { focus.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+    const gap = 16;
+    const br = focus.getBoundingClientRect();
+    const sr = sticky.getBoundingClientRect();
+    const overflow = br.bottom - (sr.top - gap);
+    if (overflow > 0) window.scrollBy({ top: overflow, behavior: 'smooth' });
+  });
+}
+document.addEventListener('toggle', (e) => {
+  const d = e.target;
+  if (d && d.tagName === 'DETAILS' && d.open && d.closest('form')) revealFormFold(d);
+}, true);
 
 // ---------------------------------------------------------------------
 // Photo previews
@@ -273,16 +291,42 @@ function tabs(current, year = 0) {
   let tries = 0;
   const place = () => {
     if (!nav.isConnected) { if (tries++ < 30) requestAnimationFrame(place); return; }
-    nav.scrollLeft = state.tabsLeft || 0;
+    const chips = [...nav.querySelectorAll('.tab')];
     const on = nav.querySelector('.tab.active');
-    if (on) {
-      const l = on.offsetLeft - nav.offsetLeft, r = l + on.offsetWidth;
-      if (l < nav.scrollLeft) nav.scrollLeft = Math.max(0, l - 16);
-      else if (r > nav.scrollLeft + nav.clientWidth) nav.scrollLeft = r - nav.clientWidth + 16;
+    // v16.4: if a neighbouring chip is half-cut off, hide it, so you
+    // never get a cut-off label like "ceipts". The active chip stays in view.
+    // Pick one scroll position where every neighbour is fully shown or fully
+    // hidden (a leftover sliver used to peek into the gap).
+    if (on && chips.length) {
+      const items = chips.map((t) => ({ left: t.offsetLeft, right: t.offsetLeft + t.offsetWidth }));
+      const view = nav.clientWidth;
+      const ai = Math.max(0, chips.indexOf(on));
+      const start = (i) => (i === 0 ? 0 : items[i].left);
+      const fits = (i, j) => items[j].right - start(i) <= view + 1;
+      const maxSl = Math.max(0, nav.scrollWidth - view);
+      let bestLen = -1, bestSl = start(ai);
+      for (let i0 = 0; i0 <= ai; i0++) {
+        for (let i1 = ai; i1 < items.length; i1++) {
+          if (!fits(i0, i1)) continue;
+          const sl = Math.min(Math.max(0, start(i0)), maxSl);
+          if (items[ai].left < sl - 1 || items[ai].right > sl + view + 1) continue;
+          const prevOk = i0 === 0 || items[i0 - 1].right <= sl + 1;
+          const nextOk = i1 === items.length - 1 || items[i1 + 1].left >= sl + view - 1;
+          if (!prevOk || !nextOk) continue;
+          const len = i1 - i0;
+          const closer = Math.abs(sl - (state.tabsLeft || 0)) < Math.abs(bestSl - (state.tabsLeft || 0));
+          if (len > bestLen || (len === bestLen && closer)) { bestLen = len; bestSl = sl; }
+        }
+      }
+      nav.scrollLeft = bestLen >= 0 ? bestSl : Math.min(Math.max(0, items[ai].left), maxSl);
+    } else {
+      nav.scrollLeft = state.tabsLeft || 0;
     }
     state.tabsLeft = nav.scrollLeft;
   };
-  requestAnimationFrame(place);
+  requestAnimationFrame(() => requestAnimationFrame(place));
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => requestAnimationFrame(place));
+  nav.addEventListener('scrollend', place);
   return nav;
 }
 
@@ -1118,7 +1162,7 @@ function meterInsights(everything) {
   };
   const creditSwitch = () => hasCredits ? el('label', { class: 'credit-switch', id: 'credit-switch-row' },
     el('input', { type: 'checkbox', role: 'switch', id: 'after-credits', checked: prefs.afterCreditsOn(),
-      onchange: (ev) => { prefs.setAfterCredits(ev.currentTarget.checked); keepPlace('credit-switch-row', draw); } }),
+      onchange: (ev) => { prefs.setAfterCredits(ev.currentTarget.checked); redrawInPlace('credit-switch-row'); } }),
     el('span', {}, 'After bill credits')) : null; // v15.22: any supplier (was "After EDF credits")
 
   // Tap (or Enter/Space on) a bar to open the detail card; swipe or use the arrows to move.
@@ -1178,7 +1222,6 @@ function meterInsights(everything) {
       const d = sumNow - sumThen;
       fill(box,
         yearPicker('meter-years', years, yr, (y) => { state.meterYear = y; draw(); }, 'Last 12 months', { newestFirst: true }),
-        creditSwitch(),
         el('p', { class: 'card-sub chart-caption', id: 'meter-caption' }, `${unit} used per month in ${yr}`,
           upTo.length ? el('span', { class: 'yoy ' + (d > 0 ? 'up' : 'down'), id: 'meter-yoy' }, ` · ${d > 0 ? '▲' : '▼'} ${Math.abs(Math.round(sumThen ? (d / sumThen) * 100 : 0))}% vs ${yr - 1} (${upTo.length === 1 ? upTo[0].short + ' only' : `${upTo.length} full months`})`) : el('span', { class: 'yoy', id: 'meter-yoy' }, ` · no full months in ${yr - 1} to compare`)),
         chart,
@@ -1196,7 +1239,7 @@ function meterInsights(everything) {
       intervals.map((i) => ({ key: midMonthKey(i.from.date, i.to.date), label: MON3[Number(midMonthKey(i.from.date, i.to.date).slice(5)) - 1].slice(0, 1), short: MON3[Number(midMonthKey(i.from.date, i.to.date).slice(5)) - 1], title: `${niceDate(i.from.date)} to ${niceDate(i.to.date)}`, value: Math.round(i.perDay * 10) / 10 })),
       { height: 120, selected: -1, format: (v) => v.toFixed(1), describe: (bar, v) => `${bar.title}: ${v.toFixed(1)} ${unit} a day`, onSelect: pick }
     ) : null;
-    fill(box, chart ? [years.length > 1 ? yearPicker('meter-years', years, 0, (y) => { state.meterYear = y; draw(); }, 'Last 12 months', { newestFirst: true }) : null, creditSwitch(),
+    fill(box, chart ? [years.length > 1 ? yearPicker('meter-years', years, 0, (y) => { state.meterYear = y; draw(); }, 'Last 12 months', { newestFirst: true }) : null,
       el('p', { class: 'card-sub chart-caption', id: 'meter-caption' }, `Daily use between readings (${unit}/day)`), chart,
       el('p', { class: 'chart-legend', id: 'meter-legend' }, 'Each bar is named after the month it mostly covers.'), hint, slot] : null);
   }
@@ -1205,6 +1248,8 @@ function meterInsights(everything) {
     'section',
     { class: 'card meter-card', id: 'meter-insights', 'aria-label': 'Meter summary' },
     stats, statsNote, creditNote, creditMore, yoyBox,
+    // v16.4: show the switch whenever a bill has credits, even if there's no usage chart yet
+    creditSwitch(),
     box
   );
 }
@@ -1585,30 +1630,32 @@ const BLURB = { job: 'Work done, services, repairs', receipt: 'Things you bought
 function renderChooser() {
   fill(app,
     screenHead('Add to logbook', { back: { href: '#/home', label: 'Home' }, sub: 'What would you like to record?' }),
-    el('a', { class: 'scan-choice scan-big', href: '#/scan', id: 'scan-choice' },
-      el('span', { class: 'scan-choice-icon' }, icon('scan', 26)),
-      el('span', { class: 'scan-choice-text' },
-        el('span', { class: 'choice-label' }, 'Scan receipt or bill'),
-        el('span', { class: 'choice-blurb' }, 'Photo or PDF — fills in the details for you')),
-      icon('chevron', 20)),
-    el('a', { class: 'scan-choice reminder-choice', href: '#/reminder', id: 'reminder-choice' },
-      el('span', { class: 'scan-choice-icon' }, icon('bell', 26)),
-      el('span', { class: 'scan-choice-text' },
-        el('span', { class: 'choice-label' }, 'Add reminder'),
-        el('span', { class: 'choice-blurb' }, 'Smoke alarm test, boiler service… one-off or repeating')),
-      icon('chevron', 20)),
-    el('p', { class: 'chooser-or' }, 'Or add by hand'),
-    el(
-      'div',
-      { class: 'chooser' },
-      prefs.orderedSections().map((s) =>
-        el('a', { class: 'choice', href: formHash(s.id), 'data-section': s.id, 'data-tone': s.tone },
-          sectionBadge(s, 'lg'),
-          el('span', { class: 'choice-label' }, s.single),
-          el('span', { class: 'choice-blurb' }, BLURB[s.id] || ''))
-      )
-    ),
-    el('a', { class: 'btn secondary', href: '#/list/all' }, 'Cancel')
+    el('div', { class: 'chooser-screen' },
+      el('a', { class: 'scan-choice scan-big', href: '#/scan', id: 'scan-choice' },
+        el('span', { class: 'scan-choice-icon' }, icon('scan', 26)),
+        el('span', { class: 'scan-choice-text' },
+          el('span', { class: 'choice-label' }, 'Scan receipt or bill'),
+          el('span', { class: 'choice-blurb' }, 'Photo or PDF — fills in the details for you')),
+        icon('chevron', 20)),
+      el('a', { class: 'scan-choice reminder-choice', href: '#/reminder', id: 'reminder-choice' },
+        el('span', { class: 'scan-choice-icon' }, icon('bell', 26)),
+        el('span', { class: 'scan-choice-text' },
+          el('span', { class: 'choice-label' }, 'Add reminder'),
+          el('span', { class: 'choice-blurb' }, 'Smoke alarm test, boiler service… one-off or repeating')),
+        icon('chevron', 20)),
+      el('p', { class: 'chooser-or' }, 'Or add by hand'),
+      el(
+        'div',
+        { class: 'chooser' },
+        prefs.orderedSections().map((s) =>
+          el('a', { class: 'choice', href: formHash(s.id), 'data-section': s.id, 'data-tone': s.tone },
+            sectionBadge(s, 'lg'),
+            el('span', { class: 'choice-label' }, s.single),
+            el('span', { class: 'choice-blurb' }, BLURB[s.id] || ''))
+        )
+      ),
+      el('a', { class: 'btn secondary', href: '#/list/all' }, 'Cancel')
+    )
   );
 }
 

@@ -95,8 +95,25 @@ export function openTerm(btn) {
   const r = btn.getBoundingClientRect(); const w = Math.min(320, window.innerWidth - 16);
   pop.style.width = w + 'px';
   pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
-  const ph = pop.offsetHeight; const below = r.bottom + 8;
-  pop.style.top = (below + ph > window.innerHeight - 8 ? Math.max(8, r.top - ph - 8) : below) + 'px';
+  const ph = pop.offsetHeight;
+  // v16.4: stay clear of the sticky Save bar and of any visible form boxes
+  // (the credits hint sits just above the type/amount fields).
+  const sticky = document.querySelector('.sticky-actions');
+  const floor = sticky ? Math.min(window.innerHeight - 8, sticky.getBoundingClientRect().top - 8) : window.innerHeight - 8;
+  const overlapsInputs = (top) => {
+    const bot = top + ph;
+    for (const el of document.querySelectorAll('input:not([type=hidden]), select, textarea')) {
+      const b = el.getBoundingClientRect();
+      if (b.width < 2 || b.height < 2) continue;
+      if (b.top < bot && b.bottom > top) return true;
+    }
+    return false;
+  };
+  const below = r.bottom + 8;
+  const aboveTop = Math.max(8, r.top - ph - 8);
+  const belowOk = below + ph <= floor && !overlapsInputs(below);
+  if (belowOk) pop.style.top = below + 'px';
+  else pop.style.top = aboveTop + 'px';
 }
 export function startTerms(root) {
   document.addEventListener('click', (e) => {
